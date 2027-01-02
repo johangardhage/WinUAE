@@ -529,6 +529,7 @@ struct sprite {
 	bool dblscan; /* AGA SSCAN2 */
 	int dmastate;
 	int dmacycle;
+	bool armed; // SPRxDATA written after SPRxCTL
 	uae_u16 ctl, pos;
 };
 
@@ -4153,6 +4154,7 @@ static void SPRxCTL(uae_u16 v, int num)
 {
 	struct sprite *s = &spr[num];
 
+	s->armed = false;
 	s->ctl = v;
 	sprstartstop(s);
 	SPRxCTLPOS(num);
@@ -4412,6 +4414,9 @@ static void custom_wput_copper(uaecptr pt, uaecptr addr, uae_u32 value, int noge
 		custom_wput_1(addr, value, 1 | 0x8000);
 	}
 	if (c & 2) {
+		if (reg >= 0x140 && reg < 0x180 && (reg & 6) == 4) {
+			spr[(reg - 0x140) / 8].armed = true;
+		}
 		if (aga_mode) {
 			custom_wput_dma64(reg, pt, value, c);
 		} else {
@@ -7852,6 +7857,9 @@ static int REGPARAM2 custom_wput_1(uaecptr addr, uae_u32 value, int noget)
 	if (c & 1) {
 		ret = custom_wput_agnus(addr, value, noget);
 	}
+	if (addr >= 0x140 && addr < 0x180 && (addr & 6) == 4) {
+		spr[(addr - 0x140) / 8].armed = true;
+	}
 	if (!(noget & 0x8000) && (c & 2)) {
 		if (!currprefs.cpu_memory_cycle_exact || custom_fastmode > 0) {
 			if (aga_mode && (c & 0x30)) {
@@ -8460,6 +8468,7 @@ uae_u8 *restore_custom_sprite(int num, uae_u8 *src)
 	s->pt = RL;		/* 120-13E SPRxPT */
 	s->pos = RW;	/* 1x0 SPRxPOS */
 	s->ctl = RW;	/* 1x2 SPRxPOS */
+	s->armed = (src[16] & 1) != 0; // after SPRxDATA and SPRxDATB
 	return restore_custom_sprite_denise(num, src, s->pos, s->ctl);
 }
 
@@ -11314,6 +11323,12 @@ static int can_fast_custom(void)
 			}
 		}
 	}
+	// sprite is shown in every line until SPRxCTL is written, also without DMA
+	for (int i = 0; i < MAX_SPRITES; i++) {
+		if (spr[i].armed && getlinetype() != LINETYPE_BLANK) {
+			return 0;
+		}
+	}
 	if (dmaen(DMA_SPRITE)) {
 		int type = getlinetype();
 		if (type != LINETYPE_BLANK) {
@@ -12354,6 +12369,8 @@ static void handle_rga_out(void)
 				} else {
 					SPRxPOS(sdat, num);
 				}
+			} else {
+				s->armed = true;
 			}
 			if (!disinc) {
 				addmodfm(&r->pv, sprite_width / 8, 0, fetchmode_fmode_spr);
