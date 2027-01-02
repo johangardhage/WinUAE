@@ -5805,7 +5805,7 @@ static uae_u32 matchsprites2_aga_slow2(struct denise_spr *sp, int cnt, int xadd,
 			sp->pix |= ((sp->databs64 >> 63) & 1) << 1;
 			sp->shift = 4;
 			sp->shift >>= denise_sprres;
-		} else if (sp->armeds && (hcnt & mask3) == sp->shiftbits) {
+		} else if (sp->armeds && (hcnt & mask3) == (sp->shiftbits & mask3)) {
 
 			if (!sp->dataas64 && !sp->databs64 && !sp->load_count) {
 				*d |= 1 << sp->num;
@@ -5837,7 +5837,7 @@ static uae_u32 matchsprites2_aga_slow2(struct denise_spr *sp, int cnt, int xadd,
 		if (sp->ctl_count > 0) {
 			sp->ctl_count--;
 			if (sp->ctl_count == 0) {
-				sp->shiftbits = sp->xpos & mask3;
+				sp->shiftbits = sp->xpos & 3;
 			}
 		}
 	}
