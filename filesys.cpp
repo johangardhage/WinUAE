@@ -4337,6 +4337,17 @@ static bool get_statinfo(Unit *unit, a_inode *aino, struct mystat *statbuf)
 	return ok;
 }
 
+static int get_statinfo_mode(Unit *unit, a_inode *aino)
+{
+	struct mystat statbuf;
+	if (get_statinfo(unit, aino, &statbuf)) {
+		int fsdb_can = fsdb_cando(unit);
+		int mode = fsdb_can ? aino->amigaos_mode : fsdb_mode_supported(aino);
+		return mode;
+	}
+	return -1;
+}
+
 static void get_fileinfo(TrapContext *ctx, Unit *unit, dpacket *packet, uaecptr info, a_inode *aino, bool longfilesize)
 {
 	struct mystat statbuf;
@@ -5732,13 +5743,11 @@ static void action_write(TrapContext *ctx, Unit *unit, dpacket *packet)
 	if (size == 0) {
 
 		// Zero size write to write protected file must not succeed.
-		struct mystat statbuf;
-		if (get_statinfo(unit, k->aino, &statbuf)) {
-			if (!(statbuf.mode & FILEFLAG_WRITE)) {
-				PUT_PCK_RES1(packet, -1);
-				PUT_PCK_RES2(packet, ERROR_DISK_WRITE_PROTECTED);
-				return;
-			}
+		int mode = get_statinfo_mode(unit, k->aino);
+		if (mode != -1 && (mode & A_FIBF_WRITE)) {
+			PUT_PCK_RES1(packet, -1);
+			PUT_PCK_RES2(packet, ERROR_WRITE_PROTECTED);
+			return;
 		}
 		actual = 0;
 
