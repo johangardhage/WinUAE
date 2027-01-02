@@ -3393,6 +3393,10 @@ void INTREQ_INT_clear(int num, int delay)
 static void event_doint_delay_do_intreq(uae_u32 v)
 {
 	uae_u16 old = intreq2;
+	if (!(v & 0x8000)) {
+		// new request in the same CCK wins
+		v &= ~intreq;
+	}
 	setclr(&intreq2, v);
 
 	doint();
